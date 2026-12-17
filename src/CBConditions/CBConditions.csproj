@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>CBConditions</AssemblyName>
     <RootNamespace>CBConditions</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Product>CB Conditions</Product>
     <Company>lewispickles</Company>
     <Description>Desktop widget showing 11m CB radio propagation conditions</Description>

@@ -11,11 +11,15 @@ public class Settings
     public double? Top { get; set; }
     public bool Locked { get; set; }
 
+    /// <summary>Widget size multiplier (drag a bottom corner or Ctrl+scroll). 1 = default.</summary>
+    public double Scale { get; set; } = 1.0;
+
     /// <summary>Your location. Used to pick the nearest ionosondes and for daylight times. Default: central UK.</summary>
     public double Latitude { get; set; } = 52.48;
     public double Longitude { get; set; } = -1.90;
 
-    public int RefreshMinutes { get; set; } = 10;
+    /// <summary>How often the widget refreshes. Slow-changing feeds are throttled separately.</summary>
+    public int RefreshSeconds { get; set; } = 30;
     public bool CheckForUpdates { get; set; } = true;
 
     public static string Folder =>

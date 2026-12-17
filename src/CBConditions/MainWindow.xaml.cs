@@ -13,7 +13,6 @@ public partial class MainWindow : Window
 {
     readonly Settings _settings = Settings.Load();
     readonly DispatcherTimer _refreshTimer = new();
-    readonly DispatcherTimer _tickTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     Snapshot? _snapshot;
     DateTime? _lastSuccessLocal;
     bool _lastFetchFailed;
@@ -25,20 +24,19 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DrawArc(GaugeTrack, 1.0);
+        ApplyScale(_settings.Scale);
         SourceInitialized += (_, _) => DesktopPin.Apply(this);
         Loaded += OnLoaded;
 
-        _refreshTimer.Interval = TimeSpan.FromMinutes(Math.Clamp(_settings.RefreshMinutes, 5, 120));
+        _refreshTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_settings.RefreshSeconds, 15, 3600));
         _refreshTimer.Tick += async (_, _) => await RefreshAsync();
-        _tickTimer.Tick += (_, _) => Render();   // time-of-day dependent bits + "x min ago"
     }
 
     async void OnLoaded(object? sender, RoutedEventArgs e)
     {
         PlaceWindow();
         _refreshTimer.Start();
-        _tickTimer.Start();
-        await RefreshAsync();
+        await RefreshAsync(manual: true);
         if (SnapshotPath is not null) { await SaveSnapshotAsync(SnapshotPath); return; }
         if (_settings.CheckForUpdates) await CheckForUpdateAsync(silent: true);
     }
@@ -51,16 +49,16 @@ public partial class MainWindow : Window
         await Task.Delay(500);
         UpdateLayout();
         var dpi = VisualTreeHelper.GetDpi(this);
-        var root = (FrameworkElement)Content;
+        double w = ActualWidth, h = ActualHeight;   // includes the scale transform and shadow margin
         var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(
-            (int)(root.ActualWidth * dpi.DpiScaleX) + 28, (int)(root.ActualHeight * dpi.DpiScaleY) + 28,
+            (int)(w * dpi.DpiScaleX), (int)(h * dpi.DpiScaleY),
             dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
-            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x3A, 0x55, 0x70)), null,
-                new Rect(0, 0, root.ActualWidth + 28, root.ActualHeight + 28));
-            dc.DrawRectangle(new VisualBrush(root), null, new Rect(14, 14, root.ActualWidth, root.ActualHeight));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x3A, 0x55, 0x70)), null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(new VisualBrush((Visual)Content) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top },
+                null, new Rect(0, 0, w, h));
         }
         bmp.Render(dv);
         var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
@@ -98,22 +96,113 @@ public partial class MainWindow : Window
         _settings.Save();
     }
 
+    // ------------------------------------------------------------------ resize
+
+    const double MinScale = 0.7, MaxScale = 2.2;
+    bool _resizing, _resizeFromLeft;
+    Point _resizeStartCursor;
+    double _resizeStartScale, _resizeStartRightEdge;
+
+    void ApplyScale(double scale)
+    {
+        scale = Math.Clamp(double.IsFinite(scale) ? scale : 1, MinScale, MaxScale);
+        CardScale.ScaleX = CardScale.ScaleY = scale;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool GetCursorPos(out POINT p);
+    struct POINT { public int X, Y; }
+
+    /// <summary>Cursor position in screen DIPs (independent of the window, which moves while resizing).</summary>
+    Point CursorDip()
+    {
+        GetCursorPos(out var p);
+        var src = PresentationSource.FromVisual(this);
+        return src?.CompositionTarget?.TransformFromDevice.Transform(new Point(p.X, p.Y)) ?? new Point(p.X, p.Y);
+    }
+
+    void Grip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;   // don't start a window drag
+        if (_settings.Locked) return;
+        _resizing = true;
+        _resizeFromLeft = (sender as FrameworkElement)?.Tag as string == "L";
+        _resizeStartCursor = CursorDip();
+        _resizeStartScale = CardScale.ScaleX;
+        _resizeStartRightEdge = Left + ActualWidth;
+        ((UIElement)sender).CaptureMouse();
+    }
+
+    void Grip_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_resizing) return;
+        var p = CursorDip();
+        double dx = p.X - _resizeStartCursor.X;
+        if (_resizeFromLeft) dx = -dx;           // dragging the left corner outwards grows it
+        double dy = p.Y - _resizeStartCursor.Y;
+
+        double startW = Card.ActualWidth * _resizeStartScale;
+        double startH = Card.ActualHeight * _resizeStartScale;
+        double factor = 1 + (dx / startW + dy / startH) / 2;   // proportional: blend both axes
+        ApplyScale(_resizeStartScale * factor);
+
+        if (_resizeFromLeft)
+        {
+            UpdateLayout();
+            Left = _resizeStartRightEdge - ActualWidth;  // keep the right edge where it was
+        }
+    }
+
+    void Grip_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_resizing) return;
+        _resizing = false;
+        ((UIElement)sender).ReleaseMouseCapture();
+        SaveSizeAndPosition();
+    }
+
+    void Card_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_settings.Locked || (Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+        ApplyScale(CardScale.ScaleX * Math.Pow(1.06, e.Delta / 120.0));
+        SaveSizeAndPosition();
+        e.Handled = true;
+    }
+
+    void ResetSize_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyScale(1);
+        SaveSizeAndPosition();
+    }
+
+    void SaveSizeAndPosition()
+    {
+        _settings.Scale = CardScale.ScaleX;
+        _settings.Left = Left;
+        _settings.Top = Top;
+        _settings.Save();
+    }
+
     // ------------------------------------------------------------------ data
 
-    async Task RefreshAsync()
+    async Task RefreshAsync(bool manual = false)
     {
         if (_busy) return;
         _busy = true;
-        var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever };
-        RefreshSpin.BeginAnimation(RotateTransform.AngleProperty, spin);
+        if (manual)
+        {
+            var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever };
+            RefreshSpin.BeginAnimation(RotateTransform.AngleProperty, spin);
+        }
         try
         {
-            var snap = await DataService.FetchAsync(_settings);
+            var snap = await DataService.FetchAsync(_settings, _snapshot, force: manual);
             if (snap.AnyData)
             {
                 _snapshot = snap;
                 _lastSuccessLocal = DateTime.Now;
                 _lastFetchFailed = false;
+                if (!snap.AllOk) ScheduleQuickRetry();
             }
             else
             {
@@ -130,6 +219,23 @@ public partial class MainWindow : Window
             _busy = false;
         }
         Render();
+        if (_lastFetchFailed) ScheduleQuickRetry();
+    }
+
+    DispatcherTimer? _retryTimer;
+
+    /// <summary>A feed was down: try again in 2 minutes rather than waiting for the normal refresh.</summary>
+    void ScheduleQuickRetry()
+    {
+        if (_retryTimer != null || SnapshotPath != null) return;
+        _retryTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+        _retryTimer.Tick += async (_, _) =>
+        {
+            _retryTimer?.Stop();
+            _retryTimer = null;
+            await RefreshAsync();
+        };
+        _retryTimer.Start();
     }
 
     // ------------------------------------------------------------------ rendering
@@ -149,7 +255,7 @@ public partial class MainWindow : Window
     void Render()
     {
         UpdatedText.Text = _lastSuccessLocal is DateTime t
-            ? (_lastFetchFailed ? $"Offline · {t:HH:mm}" : $"Updated {t:HH:mm}")
+            ? (_lastFetchFailed ? $"Offline · {t:HH:mm}" : $"Updated {t:HH:mm:ss}")
             : (_lastFetchFailed ? "Offline" : "Loading…");
         LiveDot.Fill = Brush(_lastFetchFailed ? LevelColors[Level.Poor] : LevelColors[Level.Excellent]);
 
@@ -199,7 +305,7 @@ public partial class MainWindow : Window
         LayoutMeter();
 
         // Chips
-        SfiText.Text = _snapshot.Sfi?.ToString("0") ?? "–";
+        SfiText.Text = _snapshot.SfiBest?.ToString("0") ?? "–";
         var kp = _snapshot.KpBest;
         KpText.Text = kp?.ToString("0.#") ?? "–";
         KpText.Foreground = kp switch
@@ -212,7 +318,7 @@ public partial class MainWindow : Window
         XrayText.Foreground = (_snapshot.XRayFlux ?? 0) >= 1e-5
             ? Brush(LevelColors[Level.Fair])
             : (Brush)FindResource("TextPrimary");
-        NoiseText.Text = string.IsNullOrWhiteSpace(_snapshot.Noise) ? "–" : _snapshot.Noise.Replace(" ", "");
+        NoiseText.Text = _snapshot.NoiseBest?.Replace(" ", "") ?? "–";
 
         // Modes
         ModesList.ItemsSource = a.Modes.Select(m =>
@@ -341,7 +447,7 @@ public partial class MainWindow : Window
         MiAutoStart.IsChecked = AutoStart.IsEnabled;
     }
 
-    async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync();
+    async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync(manual: true);
 
     void Lock_Click(object sender, RoutedEventArgs e)
     {

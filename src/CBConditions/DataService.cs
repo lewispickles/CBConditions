@@ -17,6 +17,7 @@ public class Snapshot
 
     // hamqsl.com (N0NBH)
     public double? Sfi { get; set; }
+    public double? SfiNoaa { get; set; }      // backup: NOAA 10.7 cm flux
     public double? AIndex { get; set; }
     public double? HamqslK { get; set; }
     public double? Sunspots { get; set; }
@@ -38,8 +39,36 @@ public class Snapshot
     public int SourcesOk { get; set; }
     public int SourcesTried { get; set; }
     public bool AnyData => SourcesOk > 0;
+    public bool AllOk => SourcesOk == SourcesTried;
+
+    // Which feeds succeeded on this fetch (failed ones get carried over from the previous snapshot).
+    public bool HamqslOk, KpOk, XRayOk, IonoOk, SfiNoaaOk;
+
+    // When each slow feed was last fetched successfully (UTC), for throttling.
+    public DateTime HamqslAt, IonoAt, SfiNoaaAt;
 
     public double? KpBest => Kp ?? HamqslK;
+    public double? SfiBest => Sfi ?? SfiNoaa;
+
+    /// <summary>hamqsl's noise figure, or the same K-index based estimate if hamqsl is unavailable.</summary>
+    public string? NoiseBest
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(Noise)) return Noise;
+            if (KpBest is not double k) return null;
+            return k switch
+            {
+                < 2 => "S0-S1",
+                < 3 => "S1-S2",
+                < 4 => "S2-S3",
+                < 5 => "S3-S4",
+                < 6 => "S4-S6",
+                < 7 => "S6-S9",
+                _ => "S9+",
+            };
+        }
+    }
 }
 
 public static class DataService
@@ -56,29 +85,102 @@ public static class DataService
         return http;
     }
 
-    public static async Task<Snapshot> FetchAsync(Settings settings)
+    // These feeds change slowly; polling them every 30 s would just load small free services.
+    static readonly TimeSpan HamqslEvery = TimeSpan.FromMinutes(15);
+    static readonly TimeSpan IonoEvery = TimeSpan.FromMinutes(2);
+    static readonly TimeSpan SfiEvery = TimeSpan.FromMinutes(15);
+
+    public static async Task<Snapshot> FetchAsync(Settings settings, Snapshot? previous = null, bool force = false)
     {
-        var snap = new Snapshot { FetchedUtc = DateTime.UtcNow };
-        var tasks = new[]
+        var now = DateTime.UtcNow;
+        var snap = new Snapshot { FetchedUtc = now };
+        bool Due(bool prevOk, DateTime prevAt, TimeSpan every) =>
+            force || previous == null || !prevOk || now - prevAt >= every;
+
+        bool hamqslDue = Due(previous?.HamqslOk ?? false, previous?.HamqslAt ?? default, HamqslEvery);
+        bool ionoDue = Due(previous?.IonoOk ?? false, previous?.IonoAt ?? default, IonoEvery);
+        bool sfiDue = Due(previous?.SfiNoaaOk ?? false, previous?.SfiNoaaAt ?? default, SfiEvery);
+
+        var hamqsl = hamqslDue ? Run(snap, () => FetchHamQsl(snap)) : Task.FromResult(false);
+        var kp = Run(snap, () => FetchKp(snap));
+        var xray = Run(snap, () => FetchXRay(snap));
+        var iono = ionoDue ? Run(snap, () => FetchIonosondes(snap, settings)) : Task.FromResult(false);
+        var sfi = sfiDue ? Run(snap, () => FetchNoaaSfi(snap)) : Task.FromResult(false);
+        await Task.WhenAll(hamqsl, kp, xray, iono, sfi);
+
+        snap.HamqslOk = hamqsl.Result;
+        snap.KpOk = kp.Result;
+        snap.XRayOk = xray.Result;
+        snap.IonoOk = iono.Result;
+        snap.SfiNoaaOk = sfi.Result;
+        if (snap.HamqslOk) snap.HamqslAt = now;
+        if (snap.IonoOk) snap.IonoAt = now;
+        if (snap.SfiNoaaOk) snap.SfiNoaaAt = now;
+
+        // A feed that hiccups keeps its last good values instead of going blank.
+        if (previous != null)
         {
-            Run(snap, () => FetchHamQsl(snap)),
-            Run(snap, () => FetchKp(snap)),
-            Run(snap, () => FetchXRay(snap)),
-            Run(snap, () => FetchIonosondes(snap, settings)),
-        };
-        await Task.WhenAll(tasks);
+            if (!snap.HamqslOk && previous.HamqslOk)
+            {
+                snap.Sfi = previous.Sfi; snap.AIndex = previous.AIndex; snap.HamqslK = previous.HamqslK;
+                snap.Sunspots = previous.Sunspots; snap.SolarWind = previous.SolarWind; snap.Noise = previous.Noise;
+                snap.Band10Day = previous.Band10Day; snap.Band10Night = previous.Band10Night;
+                snap.EsOpenEurope = previous.EsOpenEurope; snap.EsDetail = previous.EsDetail;
+                snap.HamqslOk = true; snap.HamqslAt = previous.HamqslAt;
+            }
+            if (!snap.KpOk && previous.KpOk) { snap.Kp = previous.Kp; snap.KpOk = true; }
+            if (!snap.XRayOk && previous.XRayOk)
+            {
+                snap.XRayFlux = previous.XRayFlux; snap.XRayPeak1h = previous.XRayPeak1h; snap.XRayOk = true;
+            }
+            if (!snap.IonoOk && previous.IonoOk)
+            {
+                snap.Stations = previous.Stations; snap.IonoOk = true; snap.IonoAt = previous.IonoAt;
+            }
+            if (!snap.SfiNoaaOk && previous.SfiNoaaOk)
+            {
+                snap.SfiNoaa = previous.SfiNoaa; snap.SfiNoaaOk = true; snap.SfiNoaaAt = previous.SfiNoaaAt;
+            }
+        }
+
+        // Feeds skipped by throttling count as fine; only real failures trigger a quick retry.
+        snap.SourcesOk += (hamqslDue ? 0 : 1) + (ionoDue ? 0 : 1) + (sfiDue ? 0 : 1);
+        snap.SourcesTried += (hamqslDue ? 0 : 1) + (ionoDue ? 0 : 1) + (sfiDue ? 0 : 1);
         return snap;
     }
 
-    static async Task Run(Snapshot snap, Func<Task> work)
+    /// <summary>Runs one feed, retrying once after a short pause. Returns whether it succeeded.</summary>
+    static async Task<bool> Run(Snapshot snap, Func<Task> work)
     {
         lock (snap) snap.SourcesTried++;
-        try
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            await work();
-            lock (snap) snap.SourcesOk++;
+            try
+            {
+                await work();
+                lock (snap) snap.SourcesOk++;
+                return true;
+            }
+            catch
+            {
+                if (attempt == 0) await Task.Delay(3000);
+            }
         }
-        catch { /* one feed down shouldn't break the others */ }
+        return false;   // one feed down shouldn't break the others
+    }
+
+    // ---------- NOAA 10.7 cm solar flux (backup for hamqsl) ----------
+    static async Task FetchNoaaSfi(Snapshot snap)
+    {
+        using var doc = JsonDocument.Parse(
+            await Http.GetStringAsync("https://services.swpc.noaa.gov/json/f107_cm_flux.json"));
+        var latest = doc.RootElement.EnumerateArray()
+            .Select(e => (t: e.TryGetProperty("time_tag", out var tt) ? Utc(tt.GetString()) : null, f: Num(e, "flux")))
+            .Where(x => x.t.HasValue && x.f is > 0)
+            .OrderByDescending(x => x.t)
+            .FirstOrDefault();
+        if (latest.f is null) throw new FormatException("no flux values");
+        snap.SfiNoaa = latest.f;
     }
 
     static double? Num(string? s) =>

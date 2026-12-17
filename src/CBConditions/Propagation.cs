@@ -100,7 +100,7 @@ public static class Propagation
             f2Source = $"{Short(nearest.Name)} · {Ago(nearest.TimeUtc, nowUtc)}" +
                        (fresh.Count > 1 ? $" · +{fresh.Count - 1} more" : "");
         }
-        else if (s.Sfi is double sfi)
+        else if (s.SfiBest is double sfi)
         {
             // Rough mid-latitude estimate when no ionosonde is reporting.
             double noon = 12 + 0.14 * sfi;
