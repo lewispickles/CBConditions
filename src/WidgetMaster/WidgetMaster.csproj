@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WidgetMaster</AssemblyName>
     <RootNamespace>WidgetMaster</RootNamespace>
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
     <Product>Widget Master</Product>
     <Company>lewispickles</Company>
     <Description>Desktop widgets: CB radio conditions, PC stats and more</Description>

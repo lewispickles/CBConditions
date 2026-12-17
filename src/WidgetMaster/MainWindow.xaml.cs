@@ -36,7 +36,7 @@ public partial class MainWindow : Window
     /// </summary>
     void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (!_placed || _resizing || _resizingFromLeftActive) return;
+        if (!_placed || _resizing || _resizingFromLeftActive || _cardDrag != null) return;
         var wa = WorkAreaFor(new Rect(Left, Top, Math.Max(1, e.PreviousSize.Width), Math.Max(1, e.PreviousSize.Height)));
         double oldRight = Left + e.PreviousSize.Width;
         double oldCenter = Left + e.PreviousSize.Width / 2;
@@ -51,6 +51,7 @@ public partial class MainWindow : Window
         // The 14px transparent shadow margin may hang over the edge.
         if (Left + ActualWidth - 14 > wa.Right) Left = wa.Right - ActualWidth + 14;
         if (Left + 14 < wa.Left) Left = wa.Left - 14;
+        if (Top + ActualHeight - 14 > wa.Bottom) Top = wa.Bottom - ActualHeight + 14;
         if (Top + 14 < wa.Top) Top = wa.Top - 14;
     }
 
@@ -105,26 +106,9 @@ public partial class MainWindow : Window
         Settings.NormalizeLayout(ComponentRegistry.All.Select(c => c.Id));
         ApplyScale(Settings.Scale);
 
-        foreach (var col in ColumnsHost.Children.OfType<StackPanel>()) col.Children.Clear();
-        ColumnsHost.Children.Clear();
-
-        int shownColumns = 0;
-        foreach (var column in Settings.Columns)
-        {
-            var enabled = column.Where(Settings.IsEnabled).ToList();
-            if (enabled.Count == 0) continue;
-
-            var panel = new StackPanel { Margin = new Thickness(shownColumns > 0 ? Gap : 0, 0, 0, 0) };
-            for (int i = 0; i < enabled.Count; i++)
-            {
-                var card = GetCard(enabled[i]);
-                if (card == null) continue;
-                card.Margin = new Thickness(0, i > 0 ? Gap : 0, 0, 0);
-                panel.Children.Add(card);
-            }
-            ColumnsHost.Children.Add(panel);
-            shownColumns++;
-        }
+        var visible = VisibleLayout();
+        foreach (var id in visible.SelectMany(c => c)) GetCard(id);
+        RenderColumns(visible, null);
 
         foreach (var (id, card) in _cards)
         {
@@ -132,7 +116,94 @@ public partial class MainWindow : Window
             else card.Stop();
         }
 
-        EmptyCard.Visibility = shownColumns == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyCard.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>The columns as shown: enabled components only, empty columns dropped.</summary>
+    List<List<string>> VisibleLayout() =>
+        Settings.Columns.Select(c => c.Where(id => Settings.IsEnabled(id) && ComponentRegistry.Get(id) != null).ToList())
+                        .Where(c => c.Count > 0).ToList();
+
+    readonly Dictionary<string, CardHost> _hosts = new();
+
+    /// <summary>
+    /// Lays out the columns. Each column is a Grid holding its stack of cards; the outer columns also hold the
+    /// resize grips, so a grip always sits on the corner of a real card (even when columns differ in height).
+    /// While a card is being dragged, "new column" drop zones are added at both ends and the grips are hidden.
+    /// </summary>
+    void RenderColumns(List<List<string>> layout, string? dragging)
+    {
+        foreach (var col in ColumnsHost.Children.OfType<Grid>())
+            foreach (var sp in col.Children.OfType<StackPanel>()) sp.Children.Clear();
+        ColumnsHost.Children.Clear();
+
+        bool zones = dragging != null;
+        if (zones) ColumnsHost.Children.Add(_leftZone ??= MakeNewColumnZone());
+
+        for (int c = 0; c < layout.Count; c++)
+        {
+            var stack = new StackPanel();
+            for (int i = 0; i < layout[c].Count; i++)
+            {
+                var host = GetHost(layout[c][i]);
+                if (host == null) continue;
+                host.Margin = new Thickness(0, i > 0 ? Gap : 0, 0, 0);
+                host.SetPlaceholder(layout[c][i] == dragging);
+                stack.Children.Add(host);
+            }
+            var column = new Grid
+            {
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(c > 0 || zones ? Gap : 0, 0, 0, 0),
+            };
+            column.Children.Add(stack);
+            if (!zones)
+            {
+                if (c == 0) column.Children.Add(MakeGrip(left: true));
+                if (c == layout.Count - 1) column.Children.Add(MakeGrip(left: false));
+            }
+            ColumnsHost.Children.Add(column);
+        }
+
+        if (zones)
+        {
+            _rightZone ??= MakeNewColumnZone();
+            _rightZone.Margin = new Thickness(Gap, 0, 0, 0);
+            ColumnsHost.Children.Add(_rightZone);
+        }
+    }
+
+    Border MakeGrip(bool left)
+    {
+        var grip = new Border
+        {
+            Tag = left ? "L" : "R",
+            Style = (Style)FindResource("ResizeGrip"),
+            HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+            Margin = left ? new Thickness(-12, 0, 0, -12) : new Thickness(0, 0, -12, -12),
+            Cursor = left ? Cursors.SizeNESW : Cursors.SizeNWSE,
+            ToolTip = "Drag to resize",
+            Child = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse(left ? "M 4,6 L 12,14 M 4,10 L 8,14" : "M 14,6 L 6,14 M 14,10 L 10,14"),
+                Stroke = (Brush)FindResource("TextSecondary"),
+                StrokeThickness = 1.5,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+            },
+        };
+        return grip;
+    }
+
+    CardHost? GetHost(string id)
+    {
+        if (_hosts.TryGetValue(id, out var host)) return host;
+        var card = GetCard(id);
+        if (card == null) return null;
+        host = new CardHost(id, card, () => !Settings.Locked && _cardDrag == null);
+        host.HandlePressed += CardHandle_Pressed;
+        _hosts[id] = host;
+        return host;
     }
 
     public void RefreshComponent(string id)
@@ -178,6 +249,254 @@ public partial class MainWindow : Window
         if (Settings.Locked || e.ButtonState != MouseButtonState.Pressed || e.Handled) return;
         try { DragMove(); } catch (InvalidOperationException) { return; }
         SaveSizeAndPosition();
+    }
+
+    // ------------------------------------------------------------------ rearranging cards on the widget
+
+    /// <summary>State of a card being dragged by its handle.</summary>
+    sealed class CardDrag
+    {
+        public required string Id;
+        public required CardHost Host;
+        public required UIElement Capture;
+        public required Point StartScreen;        // device px
+        public required Vector GrabOffset;        // DIP, cursor to the card's top-left
+        public required List<List<string>> Original;
+        public List<List<string>> Layout = new();
+        public bool Lifted;
+        public Popup? Ghost;
+    }
+
+    CardDrag? _cardDrag;
+    Border? _leftZone, _rightZone;
+
+    void CardHandle_Pressed(CardHost host, MouseButtonEventArgs e)
+    {
+        e.Handled = true;   // don't move the whole window
+        if (Settings.Locked || _cardDrag != null) return;
+        var capture = Root;   // Root never leaves the tree while cards are re-parented
+        GetCursorPos(out var p);
+        var topLeft = host.PointToScreen(new Point(0, 0));
+        _cardDrag = new CardDrag
+        {
+            Id = host.Id,
+            Host = host,
+            Capture = capture,
+            StartScreen = new Point(p.X, p.Y),
+            GrabOffset = ToDip(new Point(p.X, p.Y)) - ToDip(topLeft),
+            Original = VisibleLayout(),
+        };
+        _cardDrag.Layout = _cardDrag.Original.Select(c => c.ToList()).ToList();
+        capture.CaptureMouse();
+        capture.MouseMove += CardDrag_MouseMove;
+        capture.MouseLeftButtonUp += CardDrag_MouseUp;
+        capture.LostMouseCapture += CardDrag_LostCapture;
+    }
+
+    Point ToDip(Point device) =>
+        PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice.Transform(device) ?? device;
+
+    void CardDrag_MouseMove(object sender, MouseEventArgs e)
+    {
+        var d = _cardDrag;
+        if (d == null) return;
+        GetCursorPos(out var p);
+        var cursor = new Point(p.X, p.Y);
+
+        if (!d.Lifted)
+        {
+            if (Math.Abs(cursor.X - d.StartScreen.X) < 5 && Math.Abs(cursor.Y - d.StartScreen.Y) < 5) return;
+            Lift(d);
+        }
+
+        MoveGhost(d, cursor);
+        var next = TargetLayout(d, cursor);
+        if (next != null && !SameLayout(next, d.Layout))
+        {
+            d.Layout = next;
+            RelayoutKeepingPlace(() => RenderColumns(d.Layout, d.Id));
+        }
+    }
+
+    void Lift(CardDrag d)
+    {
+        d.Lifted = true;
+        double scale = RootScale.ScaleX;
+        var card = d.Host.Card;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double w = card.ActualWidth * scale, h = card.ActualHeight * scale;
+
+        // Snapshot the card for the ghost that follows the cursor.
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            Math.Max(1, (int)(w * dpi.DpiScaleX)), Math.Max(1, (int)(h * dpi.DpiScaleY)),
+            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+            dc.DrawRectangle(new VisualBrush(card) { Stretch = Stretch.Fill }, null, new Rect(0, 0, w, h));
+        bmp.Render(dv);
+
+        var ghostBody = new Border
+        {
+            Margin = new Thickness(24),
+            Child = new Image { Source = bmp, Width = w, Height = h },
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new ScaleTransform(1.03, 1.03),
+            Opacity = 0.92,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 28, ShadowDepth = 8, Opacity = 0.55, Color = Colors.Black },
+        };
+        d.Ghost = new Popup
+        {
+            AllowsTransparency = true,
+            Placement = PlacementMode.Absolute,
+            IsHitTestVisible = false,
+            Child = ghostBody,
+            PlacementTarget = this,
+        };
+        d.Ghost.IsOpen = true;
+
+        RelayoutKeepingPlace(() => RenderColumns(d.Layout, d.Id));
+    }
+
+    void MoveGhost(CardDrag d, Point cursorDevice)
+    {
+        if (d.Ghost == null) return;
+        var c = ToDip(cursorDevice);
+        d.Ghost.HorizontalOffset = c.X - d.GrabOffset.X - 24;
+        d.Ghost.VerticalOffset = c.Y - d.GrabOffset.Y - 24;
+    }
+
+    /// <summary>
+    /// Where the dragged card would land with the cursor here. Over a column: between the cards whose middles
+    /// are above and below the cursor. Over the dashed zone at either end: a new column on that side.
+    /// </summary>
+    List<List<string>>? TargetLayout(CardDrag d, Point cursorDevice)
+    {
+        var elements = ColumnsHost.Children.OfType<FrameworkElement>().ToList();
+        if (elements.Count == 0) return null;
+
+        // Which child of the row is under (or nearest to) the cursor horizontally?
+        int best = -1; double bestDist = double.MaxValue;
+        for (int i = 0; i < elements.Count; i++)
+        {
+            var pt = elements[i].PointFromScreen(cursorDevice);
+            double dist = pt.X < 0 ? -pt.X : pt.X > elements[i].ActualWidth ? pt.X - elements[i].ActualWidth : 0;
+            if (dist < bestDist) { bestDist = dist; best = i; }
+        }
+        var target = elements[best];
+
+        var cur = d.Layout.Select(c => c.ToList()).ToList();
+        if (target == _leftZone || target == _rightZone)
+        {
+            foreach (var c in cur) c.Remove(d.Id);
+            cur.RemoveAll(c => c.Count == 0);
+            if (target == _leftZone) cur.Insert(0, new List<string> { d.Id });
+            else cur.Add(new List<string> { d.Id });
+            return cur;
+        }
+
+        // A real column: index into the layout (skip the left zone).
+        int colIndex = best - (_leftZone != null && elements.Contains(_leftZone) ? 1 : 0);
+        if (colIndex < 0 || colIndex >= cur.Count) return null;
+        var column = (Grid)target;
+        var stack = column.Children.OfType<StackPanel>().First();
+
+        int insertAt = 0;
+        foreach (var host in stack.Children.OfType<CardHost>())
+        {
+            if (host.Id == d.Id) continue;
+            var pt = host.PointFromScreen(cursorDevice);
+            if (pt.Y > host.ActualHeight / 2) insertAt++;
+        }
+
+        var targetList = cur[colIndex];
+        bool aloneThere = targetList.Count == 1 && targetList[0] == d.Id;
+        if (aloneThere) return cur;   // hovering its own single-card column: stays put
+
+        foreach (var c in cur) c.Remove(d.Id);
+        int removedEmptyBefore = 0;
+        for (int i = 0; i < colIndex; i++) if (cur[i].Count == 0) removedEmptyBefore++;
+        cur.RemoveAll(c => c.Count == 0);
+        colIndex -= removedEmptyBefore;
+        insertAt = Math.Clamp(insertAt, 0, cur[colIndex].Count);
+        cur[colIndex].Insert(insertAt, d.Id);
+        return cur;
+    }
+
+    static bool SameLayout(List<List<string>> a, List<List<string>> b) =>
+        a.Count == b.Count && a.Zip(b).All(p => p.First.SequenceEqual(p.Second));
+
+    /// <summary>
+    /// Re-lays out while keeping a card that isn't moving at the same spot on screen, so the widget doesn't
+    /// jump around under the cursor when columns appear or disappear.
+    /// </summary>
+    void RelayoutKeepingPlace(Action relayout)
+    {
+        var anchor = _hosts.Values.FirstOrDefault(h => h.Id != _cardDrag?.Id && h.IsVisible) as UIElement
+                     ?? (UIElement?)_leftZone;
+        Point? before = anchor != null && anchor.IsVisible ? ToDip(anchor.PointToScreen(new Point(0, 0))) : null;
+        relayout();
+        UpdateLayout();
+        if (before is { } b && anchor != null && anchor.IsVisible)
+        {
+            var after = ToDip(anchor.PointToScreen(new Point(0, 0)));
+            Left -= after.X - b.X;
+        }
+    }
+
+    void CardDrag_MouseUp(object sender, MouseButtonEventArgs e) => EndCardDrag(commit: true);
+
+    void CardDrag_LostCapture(object sender, MouseEventArgs e) => EndCardDrag(commit: true);
+
+    void EndCardDrag(bool commit)
+    {
+        var d = _cardDrag;
+        if (d == null) return;
+        d.Capture.MouseMove -= CardDrag_MouseMove;
+        d.Capture.MouseLeftButtonUp -= CardDrag_MouseUp;
+        d.Capture.LostMouseCapture -= CardDrag_LostCapture;
+        if (d.Capture.IsMouseCaptured) d.Capture.ReleaseMouseCapture();
+        if (d.Ghost != null) d.Ghost.IsOpen = false;
+
+        if (!d.Lifted) { _cardDrag = null; return; }
+
+        var final = commit ? d.Layout : d.Original;
+        RelayoutKeepingPlace(() => RenderColumns(final, null));
+        _cardDrag = null;
+        KeepOnScreen();
+
+        // Write back, keeping switched-off components in the column they were in.
+        var hidden = Settings.Columns.SelectMany((c, ci) => c.Where(id => !Settings.IsEnabled(id)).Select(id => (id, ci))).ToList();
+        var columns = final.Select(c => c.ToList()).ToList();
+        foreach (var (id, ci) in hidden) columns[Math.Min(ci, columns.Count - 1)].Add(id);
+        Settings.Columns = columns;
+        SaveSizeAndPosition();
+        _settingsWindow?.RefreshBoard();
+
+        d.Host.Settle();
+    }
+
+    static Border MakeNewColumnZone()
+    {
+        var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        label.Children.Add(new TextBlock
+        {
+            Text = "+", FontSize = 22, FontWeight = FontWeights.Light, HorizontalAlignment = HorizontalAlignment.Center,
+            Foreground = (Brush)Application.Current.FindResource("Accent"),
+        });
+        label.Children.Add(new TextBlock
+        {
+            Text = "New\ncolumn", FontSize = 11, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            Foreground = (Brush)Application.Current.FindResource("TextSecondary"),
+        });
+        var grid = new Grid();
+        grid.Children.Add(new System.Windows.Shapes.Rectangle
+        {
+            RadiusX = 20, RadiusY = 20, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 },
+            Stroke = new SolidColorBrush(Color.FromArgb(0x90, 0x5E, 0xEA, 0xD4)),
+            Fill = new SolidColorBrush(Color.FromArgb(0x55, 0x10, 0x14, 0x1A)),
+        });
+        grid.Children.Add(label);
+        return new Border { Width = 96, MinHeight = 120, Child = grid };
     }
 
     // ------------------------------------------------------------------ resize

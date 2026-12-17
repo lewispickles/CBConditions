@@ -21,7 +21,7 @@
             <EventSetter Event="MouseMove" Handler="Grip_MouseMove"/>
             <EventSetter Event="MouseLeftButtonUp" Handler="Grip_MouseLeftButtonUp"/>
             <Style.Triggers>
-                <DataTrigger Binding="{Binding IsMouseOver, ElementName=Root}" Value="True">
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                     <Setter Property="Opacity" Value="0.5"/>
                 </DataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
@@ -71,16 +71,6 @@
             </Border>
         </StackPanel>
 
-        <!-- Resize grips: drag a bottom corner to scale the whole widget in proportion -->
-        <Border Tag="L" Style="{StaticResource ResizeGrip}" HorizontalAlignment="Left" Margin="-12,0,0,-12"
-                Cursor="SizeNESW" ToolTip="Drag to resize">
-            <Path Data="M 4,6 L 12,14 M 4,10 L 8,14" Stroke="{StaticResource TextSecondary}" StrokeThickness="1.5"
-                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-        </Border>
-        <Border Tag="R" Style="{StaticResource ResizeGrip}" HorizontalAlignment="Right" Margin="0,0,-12,-12"
-                Cursor="SizeNWSE" ToolTip="Drag to resize">
-            <Path Data="M 14,6 L 6,14 M 14,10 L 10,14" Stroke="{StaticResource TextSecondary}" StrokeThickness="1.5"
-                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-        </Border>
+        <!-- Resize grips are added in code to the bottom corners of the outer columns, so each sits on a real card corner. -->
     </Grid>
 </Window>

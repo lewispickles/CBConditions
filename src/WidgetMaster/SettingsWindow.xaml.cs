@@ -88,6 +88,9 @@ public partial class SettingsWindow : Window
     Point _dragStart;
     string? _pressedId;
 
+    /// <summary>Layout changed elsewhere (dragged on the widget).</summary>
+    public void RefreshBoard() => BuildBoard();
+
     void BuildBoard()
     {
         S.NormalizeLayout(ComponentRegistry.All.Select(c => c.Id));
