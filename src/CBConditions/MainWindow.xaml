@@ -63,7 +63,7 @@
                     <ColumnDefinition Width="92"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Grid Width="92" Height="92" VerticalAlignment="Top">
+                <Grid Width="92" Height="92" VerticalAlignment="Center">
                     <Path x:Name="GaugeTrack" Stroke="#1CFFFFFF" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                     <Path x:Name="GaugeValue" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
                         <Path.Effect>
@@ -77,7 +77,7 @@
                                    HorizontalAlignment="Center" Margin="0,-3,0,0"/>
                     </StackPanel>
                 </Grid>
-                <StackPanel Grid.Column="1" Margin="16,2,0,0">
+                <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
                     <TextBlock x:Name="LevelText" Text="Checking…" FontFamily="{StaticResource DisplayFont}" FontSize="26"
                                FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
                     <TextBlock x:Name="HeadlineText" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4" TextWrapping="Wrap"/>
