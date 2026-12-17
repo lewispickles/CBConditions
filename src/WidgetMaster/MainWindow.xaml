@@ -1,0 +1,86 @@
+<Window x:Class="WidgetMaster.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Widget Master"
+        SizeToContent="WidthAndHeight"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False"
+        FontFamily="{StaticResource UiFont}" Foreground="{StaticResource TextPrimary}"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+
+    <Window.Resources>
+        <!-- Faint until you hover the widget, brighter on the grip itself.
+             Background is alpha 1 so it still catches the mouse over transparent areas. -->
+        <Style x:Key="ResizeGrip" TargetType="Border">
+            <Setter Property="Width" Value="18"/>
+            <Setter Property="Height" Value="18"/>
+            <Setter Property="VerticalAlignment" Value="Bottom"/>
+            <Setter Property="Background" Value="#01000000"/>
+            <Setter Property="Opacity" Value="0"/>
+            <EventSetter Event="MouseLeftButtonDown" Handler="Grip_MouseLeftButtonDown"/>
+            <EventSetter Event="MouseMove" Handler="Grip_MouseMove"/>
+            <EventSetter Event="MouseLeftButtonUp" Handler="Grip_MouseLeftButtonUp"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, ElementName=Root}" Value="True">
+                    <Setter Property="Opacity" Value="0.5"/>
+                </DataTrigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Opacity" Value="1"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="Root" Margin="14" MouseLeftButtonDown="Root_MouseLeftButtonDown" PreviewMouseWheel="Root_PreviewMouseWheel">
+        <Grid.LayoutTransform>
+            <ScaleTransform x:Name="RootScale" ScaleX="1" ScaleY="1"/>
+        </Grid.LayoutTransform>
+
+        <StackPanel>
+            <!-- Update banner (its own small card, above everything) -->
+            <Border x:Name="UpdateBanner" Visibility="Collapsed" Margin="0,0,0,14" Padding="14,10" CornerRadius="16"
+                    HorizontalAlignment="Left" Width="360"
+                    Background="{StaticResource CardBackground}" BorderBrush="#405EEAD4" BorderThickness="1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="UpdateTitle" FontSize="12" FontWeight="SemiBold" Text="Update available"/>
+                        <TextBlock x:Name="UpdateSub" FontSize="10.5" Foreground="{StaticResource TextSecondary}" Text="Installs in a few seconds"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="Later" Click="DismissUpdate_Click" Margin="0,0,6,0"/>
+                        <Button x:Name="InstallBtn" Style="{StaticResource PillButton}" Content="Update" Click="InstallUpdate_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Columns of component cards (built in code from Settings.Columns) -->
+            <StackPanel x:Name="ColumnsHost" Orientation="Horizontal"/>
+
+            <!-- Shown when every component is switched off -->
+            <Border x:Name="EmptyCard" Style="{StaticResource Card}" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Text="WIDGET MASTER" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Margin="0,10,0,12" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"
+                               Text="No components are switched on."/>
+                    <Button Style="{StaticResource PillButton}" HorizontalAlignment="Left" Content="Open settings" Click="OpenSettings_Click"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- Resize grips: drag a bottom corner to scale the whole widget in proportion -->
+        <Border Tag="L" Style="{StaticResource ResizeGrip}" HorizontalAlignment="Left" Margin="-12,0,0,-12"
+                Cursor="SizeNESW" ToolTip="Drag to resize">
+            <Path Data="M 4,6 L 12,14 M 4,10 L 8,14" Stroke="{StaticResource TextSecondary}" StrokeThickness="1.5"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Border>
+        <Border Tag="R" Style="{StaticResource ResizeGrip}" HorizontalAlignment="Right" Margin="0,0,-12,-12"
+                Cursor="SizeNWSE" ToolTip="Drag to resize">
+            <Path Data="M 14,6 L 6,14 M 14,10 L 10,14" Stroke="{StaticResource TextSecondary}" StrokeThickness="1.5"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Border>
+    </Grid>
+</Window>

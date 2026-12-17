@@ -6,12 +6,12 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>CBConditions</AssemblyName>
-    <RootNamespace>CBConditions</RootNamespace>
-    <Version>1.0.1</Version>
-    <Product>CB Conditions</Product>
+    <AssemblyName>WidgetMaster</AssemblyName>
+    <RootNamespace>WidgetMaster</RootNamespace>
+    <Version>2.0.0</Version>
+    <Product>Widget Master</Product>
     <Company>lewispickles</Company>
-    <Description>Desktop widget showing 11m CB radio propagation conditions</Description>
+    <Description>Desktop widgets: CB radio conditions, PC stats and more</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
 
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -25,6 +25,11 @@
 
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Hardware sensors (CPU temperature via the signed PawnIO driver, GPU temps as a fallback) -->
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
   </ItemGroup>
 
 </Project>

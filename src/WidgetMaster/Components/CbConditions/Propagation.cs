@@ -1,4 +1,4 @@
-namespace CBConditions;
+namespace WidgetMaster.Components.CbConditions;
 
 public enum Level { Closed, Poor, Fair, Good, Excellent }
 

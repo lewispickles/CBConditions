@@ -4,7 +4,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
 
-namespace CBConditions;
+namespace WidgetMaster;
 
 /// <summary>Checks GitHub Releases for a newer installer and runs it silently.</summary>
 public static class Updater
@@ -27,7 +27,7 @@ public static class Updater
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/latest");
         req.Headers.Accept.ParseAdd("application/vnd.github+json");
-        using var res = await DataService.Http.SendAsync(req);
+        using var res = await Net.Http.SendAsync(req);
         if (!res.IsSuccessStatusCode) return null;   // 404 = no releases yet
 
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
@@ -55,11 +55,11 @@ public static class Updater
     /// <summary>Downloads the installer, starts it in silent update mode and returns; the caller should then exit.</summary>
     public static async Task DownloadAndRunAsync(Release r, IProgress<double>? progress = null)
     {
-        var dir = Path.Combine(Path.GetTempPath(), "CBConditions-update");
+        var dir = Path.Combine(Path.GetTempPath(), "WidgetMaster-update");
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, Path.GetFileName(r.AssetName));
 
-        using (var res = await DataService.Http.GetAsync(r.AssetUrl, HttpCompletionOption.ResponseHeadersRead))
+        using (var res = await Net.Http.GetAsync(r.AssetUrl, HttpCompletionOption.ResponseHeadersRead))
         {
             res.EnsureSuccessStatusCode();
             var total = res.Content.Headers.ContentLength ?? -1;

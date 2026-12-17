@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 
-namespace CBConditions;
+namespace WidgetMaster;
 
 /// <summary>
 /// Makes a window behave like a desktop gadget: no taskbar / Alt+Tab entry, always sits at the

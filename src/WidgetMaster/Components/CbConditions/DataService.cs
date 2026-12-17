@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Xml.Linq;
 
-namespace CBConditions;
+namespace WidgetMaster.Components.CbConditions;
 
 public record Ionosonde(
     string Code, string Name, double Lat, double Lon, DateTime TimeUtc,
@@ -73,17 +73,7 @@ public class Snapshot
 
 public static class DataService
 {
-    static readonly string Version =
-        Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
-
-    public static readonly HttpClient Http = CreateClient();
-
-    static HttpClient CreateClient()
-    {
-        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd($"CBConditions/{Version} (+https://github.com/lewispickles/CBConditions)");
-        return http;
-    }
+    static HttpClient Http => Net.Http;
 
     // These feeds change slowly; polling them every 30 s would just load small free services.
     static readonly TimeSpan HamqslEvery = TimeSpan.FromMinutes(15);
