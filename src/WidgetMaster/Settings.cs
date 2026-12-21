@@ -34,6 +34,13 @@ public class Settings
     public bool ShowRam { get; set; } = true;
     public bool Fahrenheit { get; set; }
 
+    // ---- Weather ----
+    public string? WeatherPostcode { get; set; }
+    public string? WeatherPlace { get; set; }
+    /// <summary>Where the postcode is; null = not set up.</summary>
+    public double? WeatherLatitude { get; set; }
+    public double? WeatherLongitude { get; set; }
+
     // ---- Bin reminders (Leeds) ----
     public string? BinPostcode { get; set; }
     /// <summary>The council's id for the chosen address; null = reminders are off.</summary>
@@ -62,9 +69,13 @@ public class Settings
         foreach (var col in Columns)
             col.RemoveAll(id => !known.Contains(id) || !seen.Add(id));
         Columns.RemoveAll(c => c.Count == 0);
+        if (Columns.Count == 0)   // first run
+            Columns = new[] { new[] { "cb" }, new[] { "pcstats", "weather" } }
+                .Select(c => c.Where(id => known.Contains(id) && seen.Add(id)).ToList()).Where(c => c.Count > 0).ToList();
         if (Columns.Count == 0) Columns.Add(new List<string>());
+        // A component that's new in this version joins the column with the fewest cards.
         foreach (var id in known)
-            if (!seen.Contains(id)) Columns[^1].Add(id);
+            if (seen.Add(id)) Columns.MinBy(c => c.Count)!.Add(id);
     }
 
     /// <summary>Dev aid: WIDGETMASTER_DATA uses another folder (and lets a test copy run beside the real one).</summary>

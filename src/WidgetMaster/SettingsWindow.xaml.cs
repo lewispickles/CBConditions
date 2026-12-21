@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using WidgetMaster.Components;
 using WidgetMaster.Components.Bins;
 using WidgetMaster.Components.PcStats;
+using WidgetMaster.Components.Weather;
 
 namespace WidgetMaster;
 
@@ -51,6 +52,7 @@ public partial class SettingsWindow : Window
         SyncScale();
         UpdateSensorStatus();
         SyncBins();
+        SyncWeather();
     }
 
     public void SyncScale()
@@ -67,6 +69,7 @@ public partial class SettingsWindow : Window
         {
             "pcstats" => SecPcStats,
             "cb" => SecCb,
+            "weather" => SecWeather,
             "bins" => SecBins,
             "general" => SecGeneral,
             _ => SecLayout,
@@ -462,6 +465,47 @@ public partial class SettingsWindow : Window
         S.Longitude = lon.Value;
         Save();
         _main.RefreshComponent("cb");
+    }
+
+    // ================================================================== weather
+
+    void SyncWeather()
+    {
+        // Suggest the bin postcode, but don't use it until the button is clicked.
+        if (!WeatherBox.IsKeyboardFocused) WeatherBox.Text = S.WeatherPostcode ?? S.BinPostcode ?? "";
+        SetWeatherStatus(S.WeatherLatitude == null ? null : $"Showing the weather for {S.WeatherPostcode}, {S.WeatherPlace}.");
+    }
+
+    void SetWeatherStatus(string? text)
+    {
+        WeatherStatus.Text = text ?? "";
+        WeatherStatus.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void Weather_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && WeatherBtn.IsEnabled) Weather_Click(sender, e);
+    }
+
+    async void Weather_Click(object sender, RoutedEventArgs e)
+    {
+        WeatherBtn.IsEnabled = false;
+        SetWeatherStatus("Looking up the postcode…");
+        try
+        {
+            var place = await WeatherService.FindPlaceAsync(WeatherBox.Text);
+            if (place == null) { SetWeatherStatus("That postcode wasn't found. Check it and try again."); return; }
+            S.WeatherPostcode = WeatherBox.Text = place.Label;
+            S.WeatherPlace = place.Place;
+            S.WeatherLatitude = place.Latitude;
+            S.WeatherLongitude = place.Longitude;
+            S.SetEnabled("weather", true);
+            Save();
+            BuildBoard();
+            SetWeatherStatus($"Showing the weather for {place.Label}, {place.Place}.");
+        }
+        catch { SetWeatherStatus("Couldn't look up the postcode. Check your connection and try again."); }
+        finally { WeatherBtn.IsEnabled = true; }
     }
 
     // ================================================================== bins

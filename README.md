@@ -7,6 +7,7 @@ and you can arrange them however you like.
 |---|---|
 | **CB Conditions** | Whether 11m CB (27 MHz) skip is open and if it's a good time to get on air, with advice for SSB (USB/LSB), EU CEPT FM/AM and UK 27/81 FM. Updates every 30 s. |
 | **PC Stats** | CPU usage & temperature, GPU usage & temperature, RAM usage, with live 60-second graphs. Updates every second. |
+| **Weather** | Today's weather for your postcode: temperature, wind and gusts in mph, chance of rain / snow / storms, humidity, the hours ahead, and a warning strip for bad weather. Updates every 5 minutes. |
 
 **Bin reminders (Leeds):** add your postcode in Settings and a panel appears the day before a bin collection,
 showing which bin and its colour. It gets louder on the day, with a Windows notification each time, until you
@@ -28,6 +29,7 @@ Widget Master checks for a new release each time it starts and shows an **Update
   between columns, or drop one on **+ New column** to sit it side by side.
 * **Settings → PC Stats:** choose which stats to show, and °C or °F.
 * **Settings → CB Conditions:** your latitude and longitude (default: central UK).
+* **Settings → Weather:** your postcode.
 
 ## PC Stats: how compatible is it?
 
@@ -59,6 +61,12 @@ tries, in order:
 | Kp index, X-ray flux | NOAA SWPC | Storms and flares weaken or black out skip |
 
 The skip score (0–100) is the better of F2 and sporadic-E, minus penalties for storms and flares.
+
+## Weather: where it comes from
+
+[Open-Meteo](https://open-meteo.com) (weather data licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the free service is for non-commercial use). Your postcode
+is looked up once with [postcodes.io](https://postcodes.io), then only the location rounded to about 1 km is sent.
 
 ## Bin reminders: where the dates come from
 

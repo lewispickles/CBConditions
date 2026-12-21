@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using WidgetMaster.Components.CbConditions;
 using WidgetMaster.Components.PcStats;
+using WidgetMaster.Components.Weather;
 
 namespace WidgetMaster.Components;
 
@@ -48,6 +49,8 @@ public static class ComponentRegistry
             "", s => new CbConditionsCard(s)),
         new ComponentInfo("pcstats", "PC Stats", "CPU & GPU usage and temperature, RAM",
             "", s => new PcStatsCard(s)),
+        new ComponentInfo("weather", "Weather", "Today's forecast: wind, gusts, rain, humidity",
+            "\uE753", s => new WeatherCard(s)),
     };
 
     public static ComponentInfo? Get(string id) => All.FirstOrDefault(c => c.Id == id);

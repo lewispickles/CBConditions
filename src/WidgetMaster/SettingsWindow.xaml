@@ -164,6 +164,21 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- ============ WEATHER ============ -->
+                    <TextBlock x:Name="SecWeather" Text="WEATHER" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Panel}">
+                        <StackPanel>
+                            <TextBlock Text="Postcode" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,5"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBox x:Name="WeatherBox" Style="{StaticResource Field}" Width="150" MaxLength="10" CharacterCasing="Upper" KeyDown="Weather_KeyDown"/>
+                                <Button x:Name="WeatherBtn" Style="{StaticResource PillButton}" Content="Set location" Margin="10,0,0,0" Click="Weather_Click"/>
+                            </StackPanel>
+                            <TextBlock x:Name="WeatherStatus" FontSize="11.5" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+                            <TextBlock Style="{StaticResource Help}" Margin="0,10,0,0" FontSize="11"
+                                       Text="Any UK postcode, or just the first half (like LS1). It's looked up once with postcodes.io; after that only the rough area (about 1 km) is sent for the forecast, every 5 minutes. Weather data by Open-Meteo.com (CC BY 4.0)."/>
+                        </StackPanel>
+                    </Border>
+
                     <!-- ============ BIN REMINDERS ============ -->
                     <TextBlock x:Name="SecBins" Text="BIN REMINDERS (LEEDS)" Style="{StaticResource SectionHeader}"/>
                     <Border Style="{StaticResource Panel}">
@@ -213,7 +228,7 @@
                             </StackPanel>
                             <TextBlock x:Name="BinStatus" FontSize="11.5" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
                             <TextBlock Style="{StaticResource Help}" Margin="0,10,0,0" FontSize="11"
-                                       Text="A reminder panel and a Windows notification appear the day before a collection and again on the day, until you click Hide reminder. Your postcode stays on this PC. Contains Leeds City Council data © Leeds City Council, licensed under the Open Government Licence v3.0."/>
+                                       Text="A reminder panel and a Windows notification appear the day before a collection and again on the day, until you click Hide reminder. The postcode you enter here stays on this PC. Contains Leeds City Council data © Leeds City Council, licensed under the Open Government Licence v3.0."/>
                         </StackPanel>
                     </Border>
 
