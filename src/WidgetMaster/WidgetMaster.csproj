@@ -1,14 +1,16 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- The Windows SDK version is for toast notifications -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WidgetMaster</AssemblyName>
     <RootNamespace>WidgetMaster</RootNamespace>
-    <Version>2.0.1</Version>
+    <Version>2.1.0</Version>
     <Product>Widget Master</Product>
     <Company>lewispickles</Company>
     <Description>Desktop widgets: CB radio conditions, PC stats and more</Description>

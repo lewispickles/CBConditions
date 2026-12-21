@@ -28,7 +28,7 @@ public partial class MainWindow : Window
         ApplySettings();
     }
 
-    bool _placed;
+    bool _placed, _relayouting;
 
     /// <summary>
     /// When the widget grows or shrinks (new column, component toggled, scaled), a widget sitting on the right
@@ -36,12 +36,18 @@ public partial class MainWindow : Window
     /// </summary>
     void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (!_placed || _resizing || _resizingFromLeftActive || _cardDrag != null) return;
+        if (!_placed || _resizing || _resizingFromLeftActive || _cardDrag != null || _relayouting) return;
         var wa = WorkAreaFor(new Rect(Left, Top, Math.Max(1, e.PreviousSize.Width), Math.Max(1, e.PreviousSize.Height)));
         double oldRight = Left + e.PreviousSize.Width;
         double oldCenter = Left + e.PreviousSize.Width / 2;
         if (e.WidthChanged && oldCenter > wa.Left + wa.Width / 2)
             Left = oldRight - e.NewSize.Width;
+        if (_binNotices.Count > 0)
+        {
+            // A card grew (data arrived): the reminder may no longer fit where it is. Move it before nudging the widget.
+            Dispatcher.BeginInvoke(() => { UpdateBins(); KeepOnScreen(); }, System.Windows.Threading.DispatcherPriority.Loaded);
+            return;
+        }
         KeepOnScreen();
     }
 
@@ -79,6 +85,7 @@ public partial class MainWindow : Window
     async void OnLoaded(object? sender, RoutedEventArgs e)
     {
         PlaceWindow();
+        StartBins();
         if (SnapshotPath is not null)
         {
             await Task.WhenAny(Task.WhenAll(_cards.Values.Where(c => c.Parent != null).Select(c => c.WhenReadyAsync())), Task.Delay(30000));
@@ -115,8 +122,6 @@ public partial class MainWindow : Window
             if (Settings.IsEnabled(id)) { card.ApplySettings(); card.Start(); }
             else card.Stop();
         }
-
-        EmptyCard.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>The columns as shown: enabled components only, empty columns dropped.</summary>
@@ -136,10 +141,14 @@ public partial class MainWindow : Window
         foreach (var col in ColumnsHost.Children.OfType<Grid>())
             foreach (var sp in col.Children.OfType<StackPanel>()) sp.Children.Clear();
         ColumnsHost.Children.Clear();
+        if (_binStack?.Parent is Panel oldParent) oldParent.Children.Remove(_binStack);
 
         bool zones = dragging != null;
+        // Bin reminders place themselves; they step aside while a card is being dragged.
+        _binPlace = zones ? BinPlace.None : ChooseBinPlace(layout);
         if (zones) ColumnsHost.Children.Add(_leftZone ??= MakeNewColumnZone());
 
+        var stacks = new List<StackPanel>();
         for (int c = 0; c < layout.Count; c++)
         {
             var stack = new StackPanel();
@@ -151,16 +160,33 @@ public partial class MainWindow : Window
                 host.SetPlaceholder(layout[c][i] == dragging);
                 stack.Children.Add(host);
             }
+            if (c == _binPlace.Column)
+            {
+                BinStack().Margin = new Thickness(0, Gap, 0, 0);
+                stack.Children.Add(BinStack());
+            }
+            stacks.Add(stack);
+        }
+        if (_binPlace.Left || _binPlace.Right)
+        {
+            BinStack().Margin = new Thickness(0);
+            var stack = new StackPanel();
+            stack.Children.Add(BinStack());
+            stacks.Insert(_binPlace.Left ? 0 : stacks.Count, stack);
+        }
+
+        for (int c = 0; c < stacks.Count; c++)
+        {
             var column = new Grid
             {
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(c > 0 || zones ? Gap : 0, 0, 0, 0),
             };
-            column.Children.Add(stack);
+            column.Children.Add(stacks[c]);
             if (!zones)
             {
                 if (c == 0) column.Children.Add(MakeGrip(left: true));
-                if (c == layout.Count - 1) column.Children.Add(MakeGrip(left: false));
+                if (c == stacks.Count - 1) column.Children.Add(MakeGrip(left: false));
             }
             ColumnsHost.Children.Add(column);
         }
@@ -171,6 +197,7 @@ public partial class MainWindow : Window
             _rightZone.Margin = new Thickness(Gap, 0, 0, 0);
             ColumnsHost.Children.Add(_rightZone);
         }
+        EmptyCard.Visibility = stacks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     Border MakeGrip(bool left)
@@ -249,6 +276,7 @@ public partial class MainWindow : Window
         if (Settings.Locked || e.ButtonState != MouseButtonState.Pressed || e.Handled) return;
         try { DragMove(); } catch (InvalidOperationException) { return; }
         SaveSizeAndPosition();
+        UpdateBins();
     }
 
     // ------------------------------------------------------------------ rearranging cards on the widget
@@ -473,6 +501,7 @@ public partial class MainWindow : Window
         _settingsWindow?.RefreshBoard();
 
         d.Host.Settle();
+        UpdateBins();
     }
 
     static Border MakeNewColumnZone()
@@ -562,6 +591,7 @@ public partial class MainWindow : Window
         _resizing = false;
         ((UIElement)sender).ReleaseMouseCapture();
         SaveSizeAndPosition();
+        UpdateBins();
     }
 
     void Root_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -576,7 +606,8 @@ public partial class MainWindow : Window
     public void SaveSizeAndPosition()
     {
         Settings.Scale = RootScale.ScaleX;
-        Settings.Left = Left;
+        // A reminder column on the left is temporary: remember where the widget itself sits.
+        Settings.Left = Left + (_binPlace.Left ? (CardWidth + Gap) * RootScale.ScaleX : 0);
         Settings.Top = Top;
         Settings.Save();
     }

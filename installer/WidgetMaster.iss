@@ -51,7 +51,7 @@ Type: files; Name: "{autodesktop}\CB Conditions.lnk"
 Source: "..\publish\{#MyAppExe}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; AppUserModelID: "lewispickles.WidgetMaster"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: desktopicon
 
 [Registry]
@@ -59,6 +59,9 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: deskto
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "WidgetMaster"; \
   ValueData: """{app}\{#MyAppExe}"""; Flags: uninsdeletevalue; Tasks: autostart; Check: not IsUpdate
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "CBConditions"; Flags: deletevalue
+
+; Written by the app for its Windows notifications.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\lewispickles.WidgetMaster"; ValueType: none; Flags: dontcreatekey uninsdeletekey
 
 [Run]
 Filename: "{app}\{#MyAppExe}"; Description: "Launch Widget Master"; Flags: nowait postinstall skipifsilent

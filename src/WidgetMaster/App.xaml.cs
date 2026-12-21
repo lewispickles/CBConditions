@@ -46,7 +46,7 @@ public partial class App : Application
         // ---- The widget ----
         var snapshot = Arg("--snapshot");
         var snapshotSettings = Arg("--snapshot-settings");
-        if (snapshot is null && snapshotSettings is null)
+        if (snapshot is null && snapshotSettings is null && Settings.TestFolder is null)
         {
             _mutex = new Mutex(true, MutexName, out bool isNew);
             if (!isNew)

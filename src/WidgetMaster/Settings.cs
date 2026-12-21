@@ -34,6 +34,16 @@ public class Settings
     public bool ShowRam { get; set; } = true;
     public bool Fahrenheit { get; set; }
 
+    // ---- Bin reminders (Leeds) ----
+    public string? BinPostcode { get; set; }
+    /// <summary>The council's id for the chosen address; null = reminders are off.</summary>
+    public string? BinAddressId { get; set; }
+    public string? BinAddress { get; set; }
+    /// <summary>Collection dates (yyyy-MM-dd) whose reminder was hidden.</summary>
+    public List<string> BinHidden { get; set; } = new();
+    /// <summary>Notifications already sent (yyyy-MM-dd:before / yyyy-MM-dd:day).</summary>
+    public List<string> BinNotified { get; set; } = new();
+
     // ------------------------------------------------------------------
 
     public bool IsEnabled(string id) => !DisabledComponents.Contains(id);
@@ -57,7 +67,10 @@ public class Settings
             if (!seen.Contains(id)) Columns[^1].Add(id);
     }
 
-    public static string Folder =>
+    /// <summary>Dev aid: WIDGETMASTER_DATA uses another folder (and lets a test copy run beside the real one).</summary>
+    public static readonly string? TestFolder = Environment.GetEnvironmentVariable("WIDGETMASTER_DATA");
+
+    public static string Folder => TestFolder ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WidgetMaster");
 
     public static string FilePath => Path.Combine(Folder, "settings.json");

@@ -8,6 +8,10 @@ and you can arrange them however you like.
 | **CB Conditions** | Whether 11m CB (27 MHz) skip is open and if it's a good time to get on air, with advice for SSB (USB/LSB), EU CEPT FM/AM and UK 27/81 FM. Updates every 30 s. |
 | **PC Stats** | CPU usage & temperature, GPU usage & temperature, RAM usage, with live 60-second graphs. Updates every second. |
 
+**Bin reminders (Leeds):** add your postcode in Settings and a panel appears the day before a bin collection,
+showing which bin and its colour. It gets louder on the day, with a Windows notification each time, until you
+click **Hide reminder**.
+
 ## Install
 
 Download `WidgetMaster-Setup-x.y.z.exe` from [Releases](https://github.com/lewispickles/CBConditions/releases)
@@ -55,6 +59,15 @@ tries, in order:
 | Kp index, X-ray flux | NOAA SWPC | Storms and flares weaken or black out skip |
 
 The skip score (0–100) is the better of F2 and sporadic-E, minus penalties for storms and flares.
+
+## Bin reminders: where the dates come from
+
+Leeds City Council's [household waste collections](https://datamillnorth.org/dataset/household-waste-collections)
+open data. Contains data © Leeds City Council, licensed under the
+[Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+
+The files cover the whole city, so they're filtered on your PC: your postcode is never sent anywhere. New dates are
+checked for daily and downloaded (about 150 MB) at most every 3 days.
 
 ## Adding a component
 

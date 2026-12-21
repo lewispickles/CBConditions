@@ -1,0 +1,21 @@
+<UserControl x:Class="WidgetMaster.Components.Bins.BinReminderCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border x:Name="CardBorder" Style="{StaticResource Card}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="BinTile" CornerRadius="14" Background="{StaticResource Surface}" Padding="10,10" Margin="0,0,16,0" VerticalAlignment="Center">
+                <StackPanel x:Name="Bins" Orientation="Horizontal"/>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="Kicker" Style="{StaticResource CardTitle}"/>
+                <TextBlock x:Name="Heading" FontFamily="{StaticResource DisplayFont}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                <TextBlock x:Name="Detail" FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,10"/>
+                <Button x:Name="HideBtn" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Content="Hide reminder" Click="Hide_Click"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

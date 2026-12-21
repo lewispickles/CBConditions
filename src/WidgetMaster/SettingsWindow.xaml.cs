@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using WidgetMaster.Components;
+using WidgetMaster.Components.Bins;
 using WidgetMaster.Components.PcStats;
 
 namespace WidgetMaster;
@@ -26,7 +27,7 @@ public partial class SettingsWindow : Window
         BuildBoard();
         _statusTimer.Tick += (_, _) => UpdateSensorStatus();
         _statusTimer.Start();
-        Closed += (_, _) => _statusTimer.Stop();
+        Closed += (_, _) => { _statusTimer.Stop(); _binLookup?.Cancel(); };
     }
 
     /// <summary>Copies current settings into the controls.</summary>
@@ -49,6 +50,7 @@ public partial class SettingsWindow : Window
         _syncing = false;
         SyncScale();
         UpdateSensorStatus();
+        SyncBins();
     }
 
     public void SyncScale()
@@ -65,6 +67,7 @@ public partial class SettingsWindow : Window
         {
             "pcstats" => SecPcStats,
             "cb" => SecCb,
+            "bins" => SecBins,
             "general" => SecGeneral,
             _ => SecLayout,
         };
@@ -459,6 +462,107 @@ public partial class SettingsWindow : Window
         S.Longitude = lon.Value;
         Save();
         _main.RefreshComponent("cb");
+    }
+
+    // ================================================================== bins
+
+    CancellationTokenSource? _binLookup;
+
+    void SyncBins()
+    {
+        bool ready = !string.IsNullOrEmpty(S.BinAddressId);
+        BinSetup.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
+        BinReady.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+        if (!ready) return;
+
+        BinAddressText.Text = $"{S.BinAddress}, {S.BinPostcode}";
+        BinUpcoming.Children.Clear();
+        foreach (var (date, bins) in _main.Bins.Upcoming(S.BinAddressId!, 4))
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+            row.Children.Add(new TextBlock { Text = date.ToString("ddd d MMM", CultureInfo.GetCultureInfo("en-GB")), Width = 90, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
+            foreach (var b in bins)
+            {
+                row.Children.Add(BinVisual.Draw(b, 22));
+                row.Children.Add(new TextBlock
+                {
+                    Text = BinVisual.Name(b), FontSize = 12.5, Margin = new Thickness(6, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = (Brush)FindResource("TextSecondary"),
+                });
+            }
+            BinUpcoming.Children.Add(row);
+        }
+        if (BinUpcoming.Children.Count == 0) SetBinStatus("No upcoming dates yet. Widget Master will keep trying.");
+    }
+
+    void SetBinStatus(string? text)
+    {
+        BinStatus.Text = text ?? "";
+        BinStatus.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void Postcode_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && FindBtn.IsEnabled) FindAddress_Click(sender, e);
+    }
+
+    async void FindAddress_Click(object sender, RoutedEventArgs e)
+    {
+        AddressList.Visibility = Visibility.Collapsed;
+        if (BinService.NormalizePostcode(PostcodeBox.Text).Length is < 5 or > 7) { SetBinStatus("Enter a full postcode, like LS1 1UR."); return; }
+        await BinWork("Looking up addresses…", async ct =>
+        {
+            var found = await BinService.FindAddressesAsync(PostcodeBox.Text, ct);
+            if (found.Count == 0) { SetBinStatus("No addresses found. Check the postcode; only Leeds City Council addresses are covered."); return; }
+            AddressList.ItemsSource = found;
+            AddressList.Visibility = Visibility.Visible;
+            SetBinStatus("Pick your address (neighbours can have different bin days).");
+        });
+    }
+
+    async void Address_Selected(object sender, SelectionChangedEventArgs e)
+    {
+        if (AddressList.SelectedItem is not BinAddress a) return;
+        var postcode = BinService.NormalizePostcode(PostcodeBox.Text).Insert(BinService.NormalizePostcode(PostcodeBox.Text).Length - 3, " ");
+        await BinWork("Getting your bin days. This can take a minute on a slow connection…", async ct =>
+        {
+            int count = await _main.Bins.DownloadAsync(a.Id, ct);
+            if (count == 0) { SetBinStatus("The council doesn't list any collections for that address."); return; }
+            S.BinPostcode = postcode;
+            S.BinAddress = a.Label;
+            S.BinAddressId = a.Id;
+            S.BinHidden.Clear();
+            S.BinNotified.Clear();
+            S.Save();
+            SetBinStatus(null);
+            AddressList.Visibility = Visibility.Collapsed;
+            SyncBins();
+            _main.UpdateBins();
+        });
+        AddressList.SelectedItem = null;
+    }
+
+    async Task BinWork(string status, Func<CancellationToken, Task> work)
+    {
+        _binLookup = new CancellationTokenSource();
+        BinSetup.IsEnabled = false;
+        SetBinStatus(status);
+        try { await work(_binLookup.Token); }
+        catch (OperationCanceledException) when (_binLookup.IsCancellationRequested) { }
+        catch { SetBinStatus("Couldn't reach the council's data. Check your connection and try again."); }
+        finally { BinSetup.IsEnabled = true; }
+    }
+
+    void RemoveBins_Click(object sender, RoutedEventArgs e)
+    {
+        S.BinPostcode = S.BinAddress = S.BinAddressId = null;
+        S.BinHidden.Clear();
+        S.BinNotified.Clear();
+        S.Save();
+        _main.Bins.Clear();
+        SetBinStatus(null);
+        SyncBins();
+        _main.UpdateBins();
     }
 
     // ================================================================== general

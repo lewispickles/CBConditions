@@ -164,6 +164,59 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- ============ BIN REMINDERS ============ -->
+                    <TextBlock x:Name="SecBins" Text="BIN REMINDERS (LEEDS)" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Panel}">
+                        <StackPanel>
+                            <!-- Set up -->
+                            <StackPanel x:Name="BinSetup">
+                                <TextBlock Text="Leeds postcode" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,5"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox x:Name="PostcodeBox" Style="{StaticResource Field}" Width="150" MaxLength="10" CharacterCasing="Upper" KeyDown="Postcode_KeyDown"/>
+                                    <Button x:Name="FindBtn" Style="{StaticResource PillButton}" Content="Find address" Margin="10,0,0,0" Click="FindAddress_Click"/>
+                                </StackPanel>
+                                <ListBox x:Name="AddressList" Visibility="Collapsed" MaxHeight="190" Margin="0,12,0,0" Padding="4"
+                                         Background="#0FFFFFFF" BorderThickness="0" Foreground="{StaticResource TextPrimary}" DisplayMemberPath="Label"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="Address_Selected">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="Cursor" Value="Hand"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border x:Name="bg" CornerRadius="7" Padding="10,6" Background="Transparent">
+                                                            <ContentPresenter/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="bg" Property="Background" Value="#1FFFFFFF"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                </ListBox>
+                            </StackPanel>
+                            <!-- Set up done -->
+                            <StackPanel x:Name="BinReady" Visibility="Collapsed">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="BinAddressText" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Style="{StaticResource GhostButton}" Content="Remove" Margin="12,0,0,0" Click="RemoveBins_Click"/>
+                                </Grid>
+                                <StackPanel x:Name="BinUpcoming" Margin="0,10,0,0"/>
+                            </StackPanel>
+                            <TextBlock x:Name="BinStatus" FontSize="11.5" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+                            <TextBlock Style="{StaticResource Help}" Margin="0,10,0,0" FontSize="11"
+                                       Text="A reminder panel and a Windows notification appear the day before a collection and again on the day, until you click Hide reminder. Your postcode stays on this PC. Contains Leeds City Council data © Leeds City Council, licensed under the Open Government Licence v3.0."/>
+                        </StackPanel>
+                    </Border>
+
                     <!-- ============ GENERAL ============ -->
                     <TextBlock x:Name="SecGeneral" Text="GENERAL" Style="{StaticResource SectionHeader}"/>
                     <Border Style="{StaticResource Panel}">
